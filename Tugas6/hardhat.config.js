@@ -6,16 +6,18 @@ module.exports = {
     version: "0.8.28",
     settings: {
       evmVersion: "cancun",
-      optimizer: {
-        enabled: true,
-        runs: 200
+      optimizer: { enabled: true, runs: 200 },
+      modelChecker: {
+        engine: "chc",
+        contracts: {
+          "contracts/ConcertTicketing.sol": ["ConcertTicketing"]
+        },
+        targets: ["assert", "underflow", "overflow", "divByZero", "outOfBounds"],
+        timeout: 20000
       }
     }
   },
   networks: {
-    localhost: {
-      url: "http://127.0.0.1:8545",
-      chainId: 31337,
-    } 
+    localhost: { url: "http://127.0.0.1:8545", chainId: 31337 }
   }
 };
