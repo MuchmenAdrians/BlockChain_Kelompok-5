@@ -122,6 +122,8 @@ contract ConcertTicketing is ERC721URIStorage {
 
         uint256 tokenId = nextTokenId;
         nextTokenId++;
+        // TAMBAHAN: penghitung selalu konsisten dengan tiket yang diterbitkan
+        assert(nextTokenId == tokenId + 1);
 
         tickets[tokenId] = Ticket({
             id: tokenId,
@@ -161,8 +163,11 @@ contract ConcertTicketing is ERC721URIStorage {
             "Status harus maju satu tahap"
         );
 
+        Status oldStatus = ticket.status; // TAMBAHAN
         ticket.status = _status;
         ticket.timestamp = block.timestamp;
+        // TAMBAHAN: tahap hanya boleh maju
+        assert(uint8(ticket.status) > uint8(oldStatus));
         _addHistory(_ticketId, "STATUS_UPDATED");
         emit StatusUpdated(_ticketId, _status, msg.sender);
     }
@@ -183,6 +188,8 @@ contract ConcertTicketing is ERC721URIStorage {
         );
 
         _transfer(msg.sender, _to, _ticketId);
+        // TAMBAHAN: tiket yang sudah check-in/dipakai tidak bisa berpindah
+        assert(uint8(tickets[_ticketId].status) < uint8(Status.CHECKED_IN));
     }
 
     /// @dev Pengaman untuk semua jalur transfer, termasuk transferFrom dan
