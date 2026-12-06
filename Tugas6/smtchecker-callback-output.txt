@@ -1,0 +1,14 @@
+Info: CHC: Overflow (resulting value larger than 2**256 - 1) check is safe!
+  --> contracts/SMTCheckerExample.sol:15:21:
+   |
+15 |         nextCount = issuedCount + 1;
+   |                     ^^^^^^^^^^^^^^^
+
+
+Info: CHC: Assertion violation check is safe!
+  --> contracts/SMTCheckerExample.sol:16:9:
+   |
+16 |         assert(nextCount <= quota);
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+

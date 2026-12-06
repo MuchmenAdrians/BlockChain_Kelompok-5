@@ -1,0 +1,366 @@
+'npx hardhat clean' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+'npx hardhat clean --global' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+'npx hardhat compile --force' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+
+Detector: incorrect-exp
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) has bitwise-xor operator ^ instead of the exponentiation operator **: 
+	 - inverse = (3 * denominator) ^ 2 (node_modules/@openzeppelin/contracts/utils/math/Math.sol#259)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#incorrect-exponentiation
+
+Detector: divide-before-multiply
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse = (3 * denominator) ^ 2 (node_modules/@openzeppelin/contracts/utils/math/Math.sol#259)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse *= 2 - denominator * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#263)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse *= 2 - denominator * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#264)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse *= 2 - denominator * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#265)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse *= 2 - denominator * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#266)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse *= 2 - denominator * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#267)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#244)
+	- inverse *= 2 - denominator * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#268)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) performs a multiplication on the result of a division:
+	- low = low / twos (node_modules/@openzeppelin/contracts/utils/math/Math.sol#247)
+	- result = low * inverse (node_modules/@openzeppelin/contracts/utils/math/Math.sol#274)
+Math.invMod(uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#317-363) performs a multiplication on the result of a division:
+	- quotient = gcd / remainder (node_modules/@openzeppelin/contracts/utils/math/Math.sol#339)
+	- (gcd,remainder) = (remainder,gcd - remainder * quotient) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#341-348)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#divide-before-multiply
+
+Detector: reentrancy-no-eth
+Reentrancy in ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string) (contracts/ConcertTicketing.sol#139-185):
+	External calls:
+	- _safeMint(msg.sender,tokenId) (contracts/ConcertTicketing.sol#179)
+		- retval = IERC721Receiver(to).onERC721Received(operator,from,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#33-47)
+		- ERC721Utils.checkOnERC721Received(_msgSender(),address(0),to,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/ERC721.sol#289)
+	State variables written after the call(s):
+	- _addHistory(tokenId,TICKET_CREATED) (contracts/ConcertTicketing.sol#181)
+		- histories[_ticketId].push(History({action:_action,actor:msg.sender,owner:ownerOf(_ticketId),status:ticket.status,timestamp:block.timestamp})) (contracts/ConcertTicketing.sol#407-415)
+	ConcertTicketing.histories (contracts/ConcertTicketing.sol#55) can be used in cross function reentrancies:
+	- ConcertTicketing._addHistory(uint256,string) (contracts/ConcertTicketing.sol#405-416)
+	- ConcertTicketing.getHistory(uint256) (contracts/ConcertTicketing.sol#387-400)
+Reentrancy in ConcertTicketing.transferTicket(uint256,address) (contracts/ConcertTicketing.sol#248-266):
+	External calls:
+	- _safeTransfer(msg.sender,_to,_ticketId,) (contracts/ConcertTicketing.sol#263)
+		- ERC721Utils.checkOnERC721Received(_msgSender(),from,to,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/ERC721.sol#362)
+		- retval = IERC721Receiver(to).onERC721Received(operator,from,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#33-47)
+	State variables written after the call(s):
+	- giftTransferInProgress[_ticketId] = false (contracts/ConcertTicketing.sol#264)
+	ConcertTicketing.giftTransferInProgress (contracts/ConcertTicketing.sol#65) can be used in cross function reentrancies:
+	- ConcertTicketing._update(address,uint256,address) (contracts/ConcertTicketing.sol#325-355)
+	- ConcertTicketing.transferTicket(uint256,address) (contracts/ConcertTicketing.sol#248-266)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-2
+
+Detector: reentrancy-benign
+Reentrancy in ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string) (contracts/ConcertTicketing.sol#139-185):
+	External calls:
+	- _safeMint(msg.sender,tokenId) (contracts/ConcertTicketing.sol#179)
+		- retval = IERC721Receiver(to).onERC721Received(operator,from,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#33-47)
+		- ERC721Utils.checkOnERC721Received(_msgSender(),address(0),to,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/ERC721.sol#289)
+	State variables written after the call(s):
+	- _setTokenURI(tokenId,_tokenURI) (contracts/ConcertTicketing.sol#180)
+		- _tokenURIs[tokenId] = _tokenURI (node_modules/@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol#52)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-3
+
+Detector: reentrancy-events
+Reentrancy in ConcertTicketing.claimPayment(uint256) (contracts/ConcertTicketing.sol#304-319):
+	External calls:
+	- (paid,None) = address(msg.sender).call{value: ticket.price}() (contracts/ConcertTicketing.sol#316)
+	Event emitted after the call(s):
+	- PaymentClaimed(_ticketId,msg.sender,ticket.price) (contracts/ConcertTicketing.sol#318)
+Reentrancy in ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string) (contracts/ConcertTicketing.sol#139-185):
+	External calls:
+	- _safeMint(msg.sender,tokenId) (contracts/ConcertTicketing.sol#179)
+		- retval = IERC721Receiver(to).onERC721Received(operator,from,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#33-47)
+		- ERC721Utils.checkOnERC721Received(_msgSender(),address(0),to,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/ERC721.sol#289)
+	Event emitted after the call(s):
+	- MetadataUpdate(tokenId) (node_modules/@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol#53)
+		- _setTokenURI(tokenId,_tokenURI) (contracts/ConcertTicketing.sol#180)
+	- TicketCreated(tokenId,_eventName,msg.sender,_tokenURI) (contracts/ConcertTicketing.sol#182)
+Reentrancy in ConcertTicketing.refundTicket(uint256) (contracts/ConcertTicketing.sol#285-301):
+	External calls:
+	- (paid,None) = address(msg.sender).call{value: ticket.price}() (contracts/ConcertTicketing.sol#298)
+	Event emitted after the call(s):
+	- TicketRefunded(_ticketId,msg.sender,ticket.price) (contracts/ConcertTicketing.sol#300)
+Reentrancy in ConcertTicketing.transferTicket(uint256,address) (contracts/ConcertTicketing.sol#248-266):
+	External calls:
+	- _safeTransfer(msg.sender,_to,_ticketId,) (contracts/ConcertTicketing.sol#263)
+		- ERC721Utils.checkOnERC721Received(_msgSender(),from,to,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/ERC721.sol#362)
+		- retval = IERC721Receiver(to).onERC721Received(operator,from,tokenId,data) (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#33-47)
+	Event emitted after the call(s):
+	- TicketGiftTransferred(_ticketId,msg.sender,_to) (contracts/ConcertTicketing.sol#265)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-4
+
+Detector: timestamp
+ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string) (contracts/ConcertTicketing.sol#139-185) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_date > block.timestamp,Tanggal harus di masa depan) (contracts/ConcertTicketing.sol#151)
+ConcertTicketing.updateStatus(uint256,ConcertTicketing.Status) (contracts/ConcertTicketing.sol#193-212) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status != Status.CANCELLED,Tiket dibatalkan) (contracts/ConcertTicketing.sol#201)
+	- require(bool,string)(ticket.status != Status.USED,Tiket sudah USED) (contracts/ConcertTicketing.sol#202)
+	- require(bool,string)(uint8(_status) == uint8(ticket.status) + 1,Status harus maju satu tahap) (contracts/ConcertTicketing.sol#203-206)
+ConcertTicketing.purchaseTicket(uint256) (contracts/ConcertTicketing.sol#218-244) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status == Status.ON_SALE,Tiket belum dijual) (contracts/ConcertTicketing.sol#224)
+	- require(bool,string)(block.timestamp < ticket.date,Penjualan tiket sudah ditutup) (contracts/ConcertTicketing.sol#225)
+	- require(bool,string)(msg.value == ticket.price,Jumlah pembayaran harus sama dengan harga tiket) (contracts/ConcertTicketing.sol#229-232)
+ConcertTicketing.transferTicket(uint256,address) (contracts/ConcertTicketing.sol#248-266) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status == Status.SOLD,Transfer hanya boleh sebelum validasi) (contracts/ConcertTicketing.sol#254)
+	- require(bool,string)(block.timestamp < ticket.date,Transfer tiket sudah ditutup) (contracts/ConcertTicketing.sol#255)
+ConcertTicketing.cancelTicket(uint256) (contracts/ConcertTicketing.sol#269-282) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status != Status.CANCELLED,Tiket sudah dibatalkan) (contracts/ConcertTicketing.sol#275)
+	- require(bool,string)(ticket.status != Status.CHECKED_IN && ticket.status != Status.USED,Tiket sudah check-in/dipakai) (contracts/ConcertTicketing.sol#276)
+	- require(bool,string)(block.timestamp < ticket.date,Tiket hanya dapat dibatalkan sebelum konser) (contracts/ConcertTicketing.sol#277)
+ConcertTicketing.refundTicket(uint256) (contracts/ConcertTicketing.sol#285-301) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status == Status.CANCELLED,Tiket belum dibatalkan) (contracts/ConcertTicketing.sol#290)
+	- require(bool,string)(tickets[_ticketId].transferredOnce,Tiket ini belum dibeli) (contracts/ConcertTicketing.sol#291)
+	- require(bool,string)(paid,Pengiriman refund gagal) (contracts/ConcertTicketing.sol#299)
+ConcertTicketing.claimPayment(uint256) (contracts/ConcertTicketing.sol#304-319) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.transferredOnce,Tiket belum terjual) (contracts/ConcertTicketing.sol#310)
+	- require(bool,string)(ticket.status != Status.CANCELLED,Tiket dibatalkan; pembeli berhak refund) (contracts/ConcertTicketing.sol#311)
+	- require(bool,string)(block.timestamp >= ticket.date,Pembayaran ditahan sampai tanggal konser) (contracts/ConcertTicketing.sol#312)
+ConcertTicketing._update(address,uint256,address) (contracts/ConcertTicketing.sol#325-355) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(uint8(tickets[tokenId].status) < uint8(Status.CHECKED_IN),Tiket sudah check-in/dipakai) (contracts/ConcertTicketing.sol#342-345)
+Lock.constructor(uint256) (contracts/Lock.sol#13-21) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp < _unlockTime,Unlock time should be in the future) (contracts/Lock.sol#14-17)
+Lock.withdraw() (contracts/Lock.sol#23-33) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp >= unlockTime,You can't withdraw yet) (contracts/Lock.sol#27)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+
+Detector: assembly
+ERC721Utils.checkOnERC721Received(address,address,address,uint256,bytes) (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#25-49) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#43-45)
+Bytes.slice(bytes,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#86-98) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Bytes.sol#93-95)
+Bytes.splice(bytes,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#117-129) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Bytes.sol#123-126)
+Bytes.replace(bytes,uint256,bytes,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#154-172) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Bytes.sol#167-169)
+Bytes.concat(bytes[]) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#183-203) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Bytes.sol#194-196)
+Bytes.toNibbles(bytes) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#210-245) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Bytes.sol#211-244)
+Bytes._unsafeReadBytesOffset(bytes,uint256) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#326-331) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Bytes.sol#328-330)
+Panic.panic(uint256) (node_modules/@openzeppelin/contracts/utils/Panic.sol#50-56) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Panic.sol#51-55)
+Strings.toString(uint256) (node_modules/@openzeppelin/contracts/utils/Strings.sol#42-60) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#47-49)
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#52-54)
+Strings.toChecksumHexString(address) (node_modules/@openzeppelin/contracts/utils/Strings.sol#108-126) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#113-115)
+Strings.escapeJSON(string) (node_modules/@openzeppelin/contracts/utils/Strings.sol#461-505) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#468-470)
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#499-502)
+Strings._unsafeReadBytesOffset(bytes,uint256) (node_modules/@openzeppelin/contracts/utils/Strings.sol#513-518) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#515-517)
+Strings._unsafeWriteBytesOffset(bytes,uint256,bytes1) (node_modules/@openzeppelin/contracts/utils/Strings.sol#526-531) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/Strings.sol#528-530)
+Math.add512(uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#25-30) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#26-29)
+Math.mul512(uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#37-46) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#41-45)
+Math.tryMul(uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#73-84) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#76-80)
+Math.tryDiv(uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#89-97) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#92-95)
+Math.tryMod(uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#102-110) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#105-108)
+Math.mulDiv(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#206-277) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#229-236)
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#242-251)
+Math.tryModExp(uint256,uint256,uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#411-435) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#413-434)
+Math.tryModExp(bytes,bytes,bytes) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#451-473) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#463-472)
+Math._zeroBytes(bytes) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#478-490) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#482-484)
+Math.log2(uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#619-658) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/Math.sol#655-657)
+SafeCast.toUint(bool) (node_modules/@openzeppelin/contracts/utils/math/SafeCast.sol#1157-1161) uses assembly
+	- INLINE ASM (node_modules/@openzeppelin/contracts/utils/math/SafeCast.sol#1158-1160)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#assembly-usage
+
+Detector: pragma
+7 different versions of Solidity are used:
+	- Version constraint >=0.4.16 is used by:
+		->=0.4.16 (node_modules/@openzeppelin/contracts/interfaces/IERC165.sol#4)
+		->=0.4.16 (node_modules/@openzeppelin/contracts/utils/introspection/IERC165.sol#4)
+	- Version constraint >=0.6.2 is used by:
+		->=0.6.2 (node_modules/@openzeppelin/contracts/interfaces/IERC4906.sol#4)
+		->=0.6.2 (node_modules/@openzeppelin/contracts/interfaces/IERC721.sol#4)
+		->=0.6.2 (node_modules/@openzeppelin/contracts/token/ERC721/IERC721.sol#4)
+		->=0.6.2 (node_modules/@openzeppelin/contracts/token/ERC721/extensions/IERC721Metadata.sol#4)
+	- Version constraint >=0.8.4 is used by:
+		->=0.8.4 (node_modules/@openzeppelin/contracts/interfaces/draft-IERC6093.sol#4)
+	- Version constraint ^0.8.24 is used by:
+		-^0.8.24 (node_modules/@openzeppelin/contracts/token/ERC721/ERC721.sol#4)
+		-^0.8.24 (node_modules/@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol#4)
+		-^0.8.24 (node_modules/@openzeppelin/contracts/utils/Bytes.sol#4)
+		-^0.8.24 (node_modules/@openzeppelin/contracts/utils/Strings.sol#4)
+		-^0.8.24 (contracts/ConcertTicketing.sol#2)
+	- Version constraint >=0.5.0 is used by:
+		->=0.5.0 (node_modules/@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol#4)
+	- Version constraint ^0.8.20 is used by:
+		-^0.8.20 (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#4)
+		-^0.8.20 (node_modules/@openzeppelin/contracts/utils/Context.sol#4)
+		-^0.8.20 (node_modules/@openzeppelin/contracts/utils/Panic.sol#4)
+		-^0.8.20 (node_modules/@openzeppelin/contracts/utils/introspection/ERC165.sol#4)
+		-^0.8.20 (node_modules/@openzeppelin/contracts/utils/math/Math.sol#4)
+		-^0.8.20 (node_modules/@openzeppelin/contracts/utils/math/SafeCast.sol#5)
+		-^0.8.20 (node_modules/@openzeppelin/contracts/utils/math/SignedMath.sol#4)
+	- Version constraint ^0.8.28 is used by:
+		-^0.8.28 (contracts/Lock.sol#2)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#different-pragma-directives-are-used
+
+Detector: solc-version
+Version constraint >=0.4.16 contains known severe issues (https://solidity.readthedocs.io/en/latest/bugs.html)
+	- DirtyBytesArrayToStorage
+	- ABIDecodeTwoDimensionalArrayMemory
+	- KeccakCaching
+	- EmptyByteArrayCopy
+	- DynamicArrayCleanup
+	- ImplicitConstructorCallvalueCheck
+	- TupleAssignmentMultiStackSlotComponents
+	- MemoryArrayCreationOverflow
+	- privateCanBeOverridden
+	- SignedArrayStorageCopy
+	- ABIEncoderV2StorageArrayWithMultiSlotElement
+	- DynamicConstructorArgumentsClippedABIV2
+	- UninitializedFunctionPointerInConstructor_0.4.x
+	- IncorrectEventSignatureInLibraries_0.4.x
+	- ExpExponentCleanup
+	- NestedArrayFunctionCallDecoder
+	- ZeroFunctionSelector.
+It is used by:
+	- >=0.4.16 (node_modules/@openzeppelin/contracts/interfaces/IERC165.sol#4)
+	- >=0.4.16 (node_modules/@openzeppelin/contracts/utils/introspection/IERC165.sol#4)
+Version constraint >=0.6.2 contains known severe issues (https://solidity.readthedocs.io/en/latest/bugs.html)
+	- MissingSideEffectsOnSelectorAccess
+	- AbiReencodingHeadOverflowWithStaticArrayCleanup
+	- DirtyBytesArrayToStorage
+	- NestedCalldataArrayAbiReencodingSizeValidation
+	- ABIDecodeTwoDimensionalArrayMemory
+	- KeccakCaching
+	- EmptyByteArrayCopy
+	- DynamicArrayCleanup
+	- MissingEscapingInFormatting
+	- ArraySliceDynamicallyEncodedBaseType
+	- ImplicitConstructorCallvalueCheck
+	- TupleAssignmentMultiStackSlotComponents
+	- MemoryArrayCreationOverflow.
+It is used by:
+	- >=0.6.2 (node_modules/@openzeppelin/contracts/interfaces/IERC4906.sol#4)
+	- >=0.6.2 (node_modules/@openzeppelin/contracts/interfaces/IERC721.sol#4)
+	- >=0.6.2 (node_modules/@openzeppelin/contracts/token/ERC721/IERC721.sol#4)
+	- >=0.6.2 (node_modules/@openzeppelin/contracts/token/ERC721/extensions/IERC721Metadata.sol#4)
+Version constraint >=0.8.4 contains known severe issues (https://solidity.readthedocs.io/en/latest/bugs.html)
+	- FullInlinerNonExpressionSplitArgumentEvaluationOrder
+	- MissingSideEffectsOnSelectorAccess
+	- AbiReencodingHeadOverflowWithStaticArrayCleanup
+	- DirtyBytesArrayToStorage
+	- DataLocationChangeInInternalOverride
+	- NestedCalldataArrayAbiReencodingSizeValidation
+	- SignedImmutables.
+It is used by:
+	- >=0.8.4 (node_modules/@openzeppelin/contracts/interfaces/draft-IERC6093.sol#4)
+Version constraint >=0.5.0 contains known severe issues (https://solidity.readthedocs.io/en/latest/bugs.html)
+	- DirtyBytesArrayToStorage
+	- ABIDecodeTwoDimensionalArrayMemory
+	- KeccakCaching
+	- EmptyByteArrayCopy
+	- DynamicArrayCleanup
+	- ImplicitConstructorCallvalueCheck
+	- TupleAssignmentMultiStackSlotComponents
+	- MemoryArrayCreationOverflow
+	- privateCanBeOverridden
+	- SignedArrayStorageCopy
+	- ABIEncoderV2StorageArrayWithMultiSlotElement
+	- DynamicConstructorArgumentsClippedABIV2
+	- UninitializedFunctionPointerInConstructor
+	- IncorrectEventSignatureInLibraries
+	- ABIEncoderV2PackedStorage.
+It is used by:
+	- >=0.5.0 (node_modules/@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol#4)
+Version constraint ^0.8.20 contains known severe issues (https://solidity.readthedocs.io/en/latest/bugs.html)
+	- VerbatimInvalidDeduplication
+	- FullInlinerNonExpressionSplitArgumentEvaluationOrder
+	- MissingSideEffectsOnSelectorAccess.
+It is used by:
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/token/ERC721/utils/ERC721Utils.sol#4)
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/utils/Context.sol#4)
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/utils/Panic.sol#4)
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/utils/introspection/ERC165.sol#4)
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/utils/math/Math.sol#4)
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/utils/math/SafeCast.sol#5)
+	- ^0.8.20 (node_modules/@openzeppelin/contracts/utils/math/SignedMath.sol#4)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#incorrect-versions-of-solidity
+
+Detector: low-level-calls
+Low level call in ConcertTicketing.refundTicket(uint256) (contracts/ConcertTicketing.sol#285-301):
+	- (paid,None) = address(msg.sender).call{value: ticket.price}() (contracts/ConcertTicketing.sol#298)
+Low level call in ConcertTicketing.claimPayment(uint256) (contracts/ConcertTicketing.sol#304-319):
+	- (paid,None) = address(msg.sender).call{value: ticket.price}() (contracts/ConcertTicketing.sol#316)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+
+Detector: naming-convention
+Parameter ConcertTicketing.setPromoter(address)._newPromoter (contracts/ConcertTicketing.sol#103) is not in mixedCase
+Parameter ConcertTicketing.setGate(address,bool)._account (contracts/ConcertTicketing.sol#111) is not in mixedCase
+Parameter ConcertTicketing.setGate(address,bool)._allowed (contracts/ConcertTicketing.sol#111) is not in mixedCase
+Parameter ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string)._eventName (contracts/ConcertTicketing.sol#140) is not in mixedCase
+Parameter ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string)._category (contracts/ConcertTicketing.sol#141) is not in mixedCase
+Parameter ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string)._price (contracts/ConcertTicketing.sol#142) is not in mixedCase
+Parameter ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string)._quota (contracts/ConcertTicketing.sol#143) is not in mixedCase
+Parameter ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string)._date (contracts/ConcertTicketing.sol#144) is not in mixedCase
+Parameter ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string)._tokenURI (contracts/ConcertTicketing.sol#145) is not in mixedCase
+Parameter ConcertTicketing.updateStatus(uint256,ConcertTicketing.Status)._ticketId (contracts/ConcertTicketing.sol#193) is not in mixedCase
+Parameter ConcertTicketing.updateStatus(uint256,ConcertTicketing.Status)._status (contracts/ConcertTicketing.sol#193) is not in mixedCase
+Parameter ConcertTicketing.purchaseTicket(uint256)._ticketId (contracts/ConcertTicketing.sol#218) is not in mixedCase
+Parameter ConcertTicketing.transferTicket(uint256,address)._ticketId (contracts/ConcertTicketing.sol#248) is not in mixedCase
+Parameter ConcertTicketing.transferTicket(uint256,address)._to (contracts/ConcertTicketing.sol#248) is not in mixedCase
+Parameter ConcertTicketing.cancelTicket(uint256)._ticketId (contracts/ConcertTicketing.sol#269) is not in mixedCase
+Parameter ConcertTicketing.refundTicket(uint256)._ticketId (contracts/ConcertTicketing.sol#285) is not in mixedCase
+Parameter ConcertTicketing.claimPayment(uint256)._ticketId (contracts/ConcertTicketing.sol#304) is not in mixedCase
+Parameter ConcertTicketing.getTicket(uint256)._ticketId (contracts/ConcertTicketing.sol#360) is not in mixedCase
+Parameter ConcertTicketing.getOwner(uint256)._ticketId (contracts/ConcertTicketing.sol#371) is not in mixedCase
+Parameter ConcertTicketing.getHistory(uint256)._ticketId (contracts/ConcertTicketing.sol#387) is not in mixedCase
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#conformance-to-solidity-naming-conventions
+
+Detector: too-many-digits
+Bytes.toNibbles(bytes) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#210-245) uses literals with too many digits:
+	- chunk_toNibbles_asm_0 = 0x0000000000000000ffffffffffffffff0000000000000000ffffffffffffffff & chunk_toNibbles_asm_0 << 64 | chunk_toNibbles_asm_0 (node_modules/@openzeppelin/contracts/utils/Bytes.sol#222-225)
+Bytes.toNibbles(bytes) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#210-245) uses literals with too many digits:
+	- chunk_toNibbles_asm_0 = 0x00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff & chunk_toNibbles_asm_0 << 32 | chunk_toNibbles_asm_0 (node_modules/@openzeppelin/contracts/utils/Bytes.sol#226-229)
+Bytes.reverseBytes32(bytes32) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#258-272) uses literals with too many digits:
+	- value = ((value >> 32) & 0x00000000FFFFFFFF00000000FFFFFFFF00000000FFFFFFFF00000000FFFFFFFF) | ((value & 0x00000000FFFFFFFF00000000FFFFFFFF00000000FFFFFFFF00000000FFFFFFFF) << 32) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#265-267)
+Bytes.reverseBytes32(bytes32) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#258-272) uses literals with too many digits:
+	- value = ((value >> 64) & 0x0000000000000000FFFFFFFFFFFFFFFF0000000000000000FFFFFFFFFFFFFFFF) | ((value & 0x0000000000000000FFFFFFFFFFFFFFFF0000000000000000FFFFFFFFFFFFFFFF) << 64) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#268-270)
+Bytes.reverseBytes16(bytes16) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#275-286) uses literals with too many digits:
+	- value = ((value & 0xFFFFFFFF00000000FFFFFFFF00000000) >> 32) | ((value & 0x00000000FFFFFFFF00000000FFFFFFFF) << 32) (node_modules/@openzeppelin/contracts/utils/Bytes.sol#282-284)
+Math.log2(uint256) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#619-658) uses literals with too many digits:
+	- r = r | byte(uint256,uint256)(x >> r,0x0000010102020202030303030303030300000000000000000000000000000000) (node_modules/@openzeppelin/contracts/utils/math/Math.sol#656)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#too-many-digits
+
+Detector: immutable-states
+Lock.owner (contracts/Lock.sol#9) should be immutable 
+Lock.unlockTime (contracts/Lock.sol#8) should be immutable 
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#state-variables-that-could-be-declared-immutable
+. analyzed (21 contracts with 102 detectors), 87 result(s) found

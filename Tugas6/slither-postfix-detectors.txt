@@ -1,0 +1,48 @@
+'npx hardhat clean' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+'npx hardhat clean --global' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+'npx hardhat compile --force' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+INFO:Detectors:
+Detector: timestamp
+ConcertTicketing.createTicket(string,string,uint256,uint256,uint256,string) (contracts/ConcertTicketing.sol#152-203) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(_date > block.timestamp,Tanggal harus di masa depan) (contracts/ConcertTicketing.sol#164)
+ConcertTicketing.updateStatus(uint256,ConcertTicketing.Status) (contracts/ConcertTicketing.sol#211-230) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status != Status.CANCELLED,Tiket dibatalkan) (contracts/ConcertTicketing.sol#219)
+	- require(bool,string)(ticket.status != Status.USED,Tiket sudah USED) (contracts/ConcertTicketing.sol#220)
+	- require(bool,string)(uint8(_status) == uint8(ticket.status) + 1,Status harus maju satu tahap) (contracts/ConcertTicketing.sol#221-224)
+ConcertTicketing.purchaseTicket(uint256) (contracts/ConcertTicketing.sol#236-262) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status == Status.ON_SALE,Tiket belum dijual) (contracts/ConcertTicketing.sol#242)
+	- require(bool,string)(block.timestamp < ticket.date,Penjualan tiket sudah ditutup) (contracts/ConcertTicketing.sol#243)
+	- require(bool,string)(msg.value == ticket.price,Jumlah pembayaran harus sama dengan harga tiket) (contracts/ConcertTicketing.sol#247-250)
+ConcertTicketing.transferTicket(uint256,address) (contracts/ConcertTicketing.sol#266-284) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status == Status.SOLD,Transfer hanya boleh sebelum validasi) (contracts/ConcertTicketing.sol#273)
+	- require(bool,string)(block.timestamp < ticket.date,Transfer tiket sudah ditutup) (contracts/ConcertTicketing.sol#274)
+ConcertTicketing.cancelTicket(uint256) (contracts/ConcertTicketing.sol#287-300) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status != Status.CANCELLED,Tiket sudah dibatalkan) (contracts/ConcertTicketing.sol#293)
+	- require(bool,string)(ticket.status != Status.CHECKED_IN && ticket.status != Status.USED,Tiket sudah check-in/dipakai) (contracts/ConcertTicketing.sol#294)
+	- require(bool,string)(block.timestamp < ticket.date,Tiket hanya dapat dibatalkan sebelum konser) (contracts/ConcertTicketing.sol#295)
+ConcertTicketing.refundTicket(uint256) (contracts/ConcertTicketing.sol#303-319) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.status == Status.CANCELLED,Tiket belum dibatalkan) (contracts/ConcertTicketing.sol#308)
+	- require(bool,string)(tickets[_ticketId].transferredOnce,Tiket ini belum dibeli) (contracts/ConcertTicketing.sol#309)
+	- require(bool,string)(paid,Pengiriman refund gagal) (contracts/ConcertTicketing.sol#317)
+ConcertTicketing.claimPayment(uint256) (contracts/ConcertTicketing.sol#322-337) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(ticket.transferredOnce,Tiket belum terjual) (contracts/ConcertTicketing.sol#328)
+	- require(bool,string)(ticket.status != Status.CANCELLED,Tiket dibatalkan; pembeli berhak refund) (contracts/ConcertTicketing.sol#329)
+	- require(bool,string)(block.timestamp >= ticket.date,Pembayaran ditahan sampai tanggal konser) (contracts/ConcertTicketing.sol#330)
+ConcertTicketing._update(address,uint256,address) (contracts/ConcertTicketing.sol#343-379) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(uint8(tickets[tokenId].status) < uint8(Status.CHECKED_IN),Tiket sudah check-in/dipakai) (contracts/ConcertTicketing.sol#366-369)
+Lock.constructor(uint256) (contracts/Lock.sol#13-21) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp < _unlockTime,Unlock time should be in the future) (contracts/Lock.sol#14-17)
+Lock.withdraw() (contracts/Lock.sol#23-33) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp >= unlockTime,You can't withdraw yet) (contracts/Lock.sol#27)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Slither:. analyzed (25 contracts with 6 detectors), 10 result(s) found

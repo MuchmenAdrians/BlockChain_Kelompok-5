@@ -1,4 +1,4 @@
 streamlit
-web3
+web3>=6
 qrcode[pill]
 pandas

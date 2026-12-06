@@ -1,6 +1,7 @@
 {
   "contractName": "ConcertTicketing",
-  "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-  "network": "localhost",
-  "chainId": 31337
+  "address": "0xB6215010311509b0B3Abc9DaaA7b53DC1AAEC9A3",
+  "network": "sepolia",
+  "chainId": 11155111,
+  "transactionHash": "0xf3fdeecee99046d45a457b6e922cc546fba8a6f6e5f287ba7083c267d3971c2d"
 }

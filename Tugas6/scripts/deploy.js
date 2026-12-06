@@ -5,6 +5,10 @@ const path = require("path");
 async function main() {
   console.log("Memulai deployment ConcertTicketing...");
 
+  if (hre.network.name === "sepolia" && !process.env.DEPLOYER_PRIVATE_KEY) {
+    throw new Error("DEPLOYER_PRIVATE_KEY belum diatur di .env");
+  }
+
   const ContractFactory = await hre.ethers.getContractFactory("ConcertTicketing");
 
   // Constructor tidak membutuhkan argumen (deployer otomatis menjadi promotor)
@@ -13,6 +17,8 @@ async function main() {
   await contract.waitForDeployment();
 
   const contractAddress = await contract.getAddress();
+  const networkInfo = await hre.ethers.provider.getNetwork();
+  const deploymentTransaction = contract.deploymentTransaction();
 
   console.log("Deployment berhasil!");
   console.log("Alamat kontrak:", contractAddress);
@@ -21,8 +27,9 @@ async function main() {
   const deploymentData = {
     contractName: "ConcertTicketing",
     address: contractAddress,
-    network: "localhost",
-    chainId: 31337,
+    network: hre.network.name,
+    chainId: Number(networkInfo.chainId),
+    transactionHash: deploymentTransaction ? deploymentTransaction.hash : null,
   };
 
   const deploymentPath = path.join(__dirname, "..", "deployment.json");

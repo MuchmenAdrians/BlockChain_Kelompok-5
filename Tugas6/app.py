@@ -8,7 +8,9 @@ Jalankan       : streamlit run app.py
 import base64
 import html as _html
 import json
+import os
 import re
+import secrets
 import time
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -17,6 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from web3 import Web3
 
 try:
@@ -32,19 +35,33 @@ st.set_page_config(page_title="ConcertChain", page_icon="🎫", layout="wide")
 # KONFIGURASI
 # =========================================
 
-RPC_URL = "http://127.0.0.1:8545"
-
 PROJECT_DIR = Path(__file__).parent
-
-DEPLOYMENT_PATH = PROJECT_DIR / "deployment.json"
-
-ARTIFACT_PATH = (
-    PROJECT_DIR
-    / "artifacts"
-    / "contracts"
-    / "ConcertTicketing.sol"
-    / "ConcertTicketing.json"
+ABI_PATH = PROJECT_DIR / "contracts" / "ConcertTicketing.abi.json"
+wallet_component = components.declare_component(
+    "concertchain_metamask", path=str(PROJECT_DIR / "wallet_component")
 )
+
+RPC_URL = st.secrets.get("SEPOLIA_RPC_URL", os.getenv("SEPOLIA_RPC_URL", ""))
+CONTRACT_ADDRESS_SETTING = st.secrets.get(
+    "CONTRACT_ADDRESS", os.getenv("CONTRACT_ADDRESS", "")
+)
+if not CONTRACT_ADDRESS_SETTING:
+    deployment_path = PROJECT_DIR / "deployment.json"
+    if deployment_path.exists():
+        with open(deployment_path, "r", encoding="utf-8") as file:
+            CONTRACT_ADDRESS_SETTING = json.load(file).get("address", "")
+
+if not RPC_URL:
+    st.error("SEPOLIA_RPC_URL belum diatur. Tambahkan di .streamlit/secrets.toml atau Streamlit Cloud Secrets.")
+    st.stop()
+if not CONTRACT_ADDRESS_SETTING:
+    st.error("CONTRACT_ADDRESS belum diatur. Tambahkan alamat kontrak Sepolia di Streamlit Secrets.")
+    st.stop()
+if not ABI_PATH.exists():
+    st.error("ABI kontrak tidak ditemukan di contracts/ConcertTicketing.abi.json.")
+    st.stop()
+
+CONTRACT_ADDRESS = Web3.to_checksum_address(CONTRACT_ADDRESS_SETTING)
 
 # Urutan harus sama dengan enum Status di smart contract
 STATUS = [
@@ -55,6 +72,7 @@ STATUS = [
     ("VALIDATED", "Divalidasi", "#14b8a6"),
     ("CHECKED_IN", "Check-in", "#22c55e"),
     ("USED", "Terpakai", "#ef4444"),
+    ("CANCELLED", "Dibatalkan", "#64748b"),
 ]
 GATE_FROM = 4  # status >= VALIDATED ditetapkan petugas gerbang
 
@@ -92,41 +110,25 @@ st.markdown(
 # KONEKSI WEB3.PY
 # =========================================
 
-w3 = Web3(Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 5}))
+w3 = Web3(Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 15}))
 
 # =========================================
 # CEK KONEKSI BLOCKCHAIN
 # =========================================
 
 if not w3.is_connected():
-    st.error("Tidak dapat terhubung ke Hardhat Network. Pastikan Hardhat Node sedang berjalan.")
+    st.error("Tidak dapat terhubung ke Sepolia. Periksa SEPOLIA_RPC_URL di Secrets.")
     st.stop()
-
-# =========================================
-# LOAD CONTRACT ADDRESS
-# =========================================
-
-if not DEPLOYMENT_PATH.exists():
-    st.error("File deployment.json tidak ditemukan. Silakan deploy smart contract terlebih dahulu.")
+if w3.eth.chain_id != 11155111:
+    st.error(f"RPC mengarah ke chain ID {w3.eth.chain_id}, bukan Sepolia (11155111).")
     st.stop()
-
-with open(DEPLOYMENT_PATH, "r") as file:
-    deployment_data = json.load(file)
-
-CONTRACT_ADDRESS = Web3.to_checksum_address(deployment_data["address"])
 
 # =========================================
 # LOAD CONTRACT ABI
 # =========================================
 
-if not ARTIFACT_PATH.exists():
-    st.error("Artifact smart contract tidak ditemukan. Silakan compile smart contract terlebih dahulu.")
-    st.stop()
-
-with open(ARTIFACT_PATH, "r") as file:
-    contract_artifact = json.load(file)
-
-CONTRACT_ABI = contract_artifact["abi"]
+with open(ABI_PATH, "r", encoding="utf-8-sig") as file:
+    CONTRACT_ABI = json.load(file)
 
 # =========================================
 # INISIALISASI SMART CONTRACT
@@ -134,12 +136,8 @@ CONTRACT_ABI = contract_artifact["abi"]
 
 ticket_contract = w3.eth.contract(address=CONTRACT_ADDRESS, abi=CONTRACT_ABI)
 
-# Kontrak hasil deploy lama bisa hilang setelah node di-restart
 if len(w3.eth.get_code(CONTRACT_ADDRESS)) == 0:
-    st.error(
-        "Tidak ada kontrak di alamat pada deployment.json. "
-        "Node mungkin di-restart, silakan deploy ulang."
-    )
+    st.error("Tidak ditemukan smart contract di alamat tersebut pada Sepolia. Periksa CONTRACT_ADDRESS.")
     st.stop()
 
 # =========================================
@@ -187,6 +185,7 @@ def parse_ticket(raw):
         "date": _get(t, 5, "date"),
         "status": int(_get(t, 6, "status")),
         "updated": _get(t, 7, "timestamp"),
+        "transferred_once": bool(_get(t, 8, "transferredOnce")) if len(t) > 8 else False,
         "owner": owner,
         "uri": uri,
     }
@@ -245,30 +244,65 @@ def log_tx(action, tx_hash, status, detail=""):
     )
 
 
-def send_tx(label, fn, sender):
-    """
-    Kirim transaksi: simulasi dulu (agar alasan revert terbaca jelas),
-    lalu kirim, tunggu konfirmasi, dan tampilkan hasilnya.
-    Mengembalikan receipt bila berhasil, None bila gagal.
-    """
+def send_tx(label, fn, sender, value=0):
+    """Simulasikan transaksi, minta MetaMask menandatanganinya, lalu tunggu receipt."""
+    if not st.session_state.get("wallet_address"):
+        st.error("Sambungkan MetaMask terlebih dahulu.")
+        return None
+    if sender.lower() != st.session_state.wallet_address.lower():
+        st.error("Wallet MetaMask berubah. Sambungkan wallet yang akan mengirim transaksi.")
+        return None
+
     try:
-        fn.call({"from": sender})
+        tx_params = {"from": sender, "value": value}
+        fn.call(tx_params)
     except Exception as exc:
         reason = revert_reason(exc)
         log_tx(label, "-", "❌ Ditolak", reason)
         st.error(f"❌ Transaksi ditolak kontrak: {reason}")
         return None
 
+    tx_data = fn._encode_transaction_data()
+    fingerprint = f"{sender.lower()}:{ticket_contract.address.lower()}:{tx_data}:{value}:{label}"
+    pending = st.session_state.get("pending_wallet_tx")
+    if not pending or pending["fingerprint"] != fingerprint:
+        pending = {"fingerprint": fingerprint, "request_id": secrets.token_hex(12)}
+        st.session_state.pending_wallet_tx = pending
+
+    result = wallet_component(
+        action="send",
+        request_id=pending["request_id"],
+        transaction={
+            "from": Web3.to_checksum_address(sender),
+            "to": ticket_contract.address,
+            "data": tx_data,
+            "value": hex(value),
+        },
+        key=f"wallet_tx_{pending['request_id']}",
+        default=None,
+    )
+    if result is None:
+        st.info("Klik tombol MetaMask di bawah, lalu periksa dan setujui transaksi di MetaMask.")
+        return None
+    if not result.get("ok"):
+        st.session_state.pop("pending_wallet_tx", None)
+        detail = result.get("error", "Transaksi tidak disetujui di MetaMask.")
+        log_tx(label, "-", "❌ Ditolak", detail[:150])
+        st.error(f"Transaksi tidak dikirim: {detail}")
+        return None
+
+    tx_hash = result["tx_hash"]
     try:
         with st.spinner("⏳ Menunggu konfirmasi transaksi..."):
-            tx_hash = fn.transact({"from": sender})
-            receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=30)
+            receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=180)
     except Exception as exc:
         log_tx(label, "-", "❌ Gagal", str(exc)[:150])
         st.error(f"❌ Transaksi gagal: {str(exc)[:200]}")
+        st.session_state.pop("pending_wallet_tx", None)
         return None
+    st.session_state.pop("pending_wallet_tx", None)
 
-    h = tx_hash.hex()
+    h = tx_hash.hex() if hasattr(tx_hash, "hex") else str(tx_hash)
     h = h if h.startswith("0x") else "0x" + h
     if receipt["status"] == 1:
         log_tx(label, h, "✅ Berhasil", f"Blok {receipt['blockNumber']}")
@@ -313,10 +347,10 @@ P_WALLET = "👛 Wallet & Transaksi"
 PAGES = [P_DASH, P_LIST, P_CREATE, P_DETAIL, P_MINE, P_STATUS, P_VERIFY, P_WALLET]
 
 promoter_addr = ticket_contract.functions.promoter().call()
-accounts = w3.eth.accounts
-if not accounts:
-    st.error("Node tidak menyediakan akun. Gunakan `npx hardhat node`.")
-    st.stop()
+if "wallet_address" not in st.session_state:
+    st.session_state.wallet_address = None
+if "wallet_connection_error" not in st.session_state:
+    st.session_state.wallet_connection_error = None
 
 
 def role_of(addr):
@@ -332,17 +366,50 @@ with st.sidebar:
     st.caption("Tiket konser NFT di atas blockchain")
     st.radio("Navigasi", PAGES, key="nav")
     st.divider()
-    idx = st.selectbox(
-        "Wallet aktif",
-        list(range(len(accounts))),
-        format_func=lambda i: f"#{i} · {short(accounts[i])} · {role_of(accounts[i])}",
+    connect_result = wallet_component(
+        action="idle",
+        key="wallet_connection",
+        default=None,
     )
-    active = accounts[idx]
-    active_role = role_of(active)
-    st.caption(f"Peran: **{active_role}**")
-    st.caption(f"Saldo: {float(Web3.from_wei(w3.eth.get_balance(active), 'ether')):.4f} ETH")
+    if connect_result and connect_result.get("ok") and connect_result.get("address"):
+        try:
+            reported_chain = connect_result.get("chainId", "unknown")
+            if isinstance(reported_chain, int):
+                chain_id = reported_chain
+            else:
+                chain_text = str(reported_chain)
+                chain_id = int(
+                    chain_text, 16 if chain_text.lower().startswith("0x") else 10
+                )
+            if chain_id != 11155111:
+                st.session_state.wallet_address = None
+                st.session_state.wallet_connection_error = (
+                    f"MetaMask melaporkan chain ID {chain_id}; pilih Sepolia (11155111). "
+                    f"Wallet yang terdeteksi: {connect_result['address']}"
+                )
+            else:
+                st.session_state.wallet_address = Web3.to_checksum_address(connect_result["address"])
+                st.session_state.wallet_connection_error = None
+        except (TypeError, ValueError):
+            st.session_state.wallet_address = None
+            st.session_state.wallet_connection_error = (
+                f"Informasi jaringan MetaMask tidak terbaca. Wallet yang terdeteksi: "
+                f"{connect_result.get('address', 'tidak diketahui')}"
+            )
+    if st.session_state.wallet_connection_error:
+        st.error(st.session_state.wallet_connection_error)
+
+    active = st.session_state.wallet_address or "0x0000000000000000000000000000000000000000"
+    active_role = role_of(active) if st.session_state.wallet_address else "Belum terhubung"
+    accounts = [active] if st.session_state.wallet_address else []
+    if st.session_state.wallet_address:
+        st.caption(f"Wallet: `{active}`")
+        st.caption(f"Peran: **{active_role}**")
+        st.caption(f"Saldo: {float(Web3.from_wei(w3.eth.get_balance(active), 'ether')):.4f} Sepolia ETH")
+    else:
+        st.caption("Hubungkan wallet MetaMask untuk membeli tiket atau mengelola tiket.")
     st.divider()
-    st.success(f"🟢 Terhubung · blok {w3.eth.block_number}")
+    st.success(f"🟢 Sepolia · blok {w3.eth.block_number}")
 
 
 def goto_detail(ticket_id):
@@ -372,7 +439,7 @@ def page_dashboard():
             f"- **Status:** 🟢 Terhubung\n"
             f"- **Chain ID:** {w3.eth.chain_id}\n"
             f"- **Blok terakhir:** {w3.eth.block_number}\n"
-            f"- **RPC:** `{RPC_URL}`"
+            "- **RPC:** Sepolia (URL disimpan di Secrets)"
         )
     with b:
         st.markdown(
@@ -454,7 +521,7 @@ def page_create():
     header("Terbitkan Tiket", "Hanya promotor yang dapat membuat tiket baru.")
     is_promoter = active.lower() == promoter_addr.lower()
     if not is_promoter:
-        st.warning("Wallet aktif bukan promotor. Pilih akun promotor di sidebar untuk menerbitkan tiket.")
+        st.warning("Wallet aktif bukan promotor. Sambungkan wallet promotor melalui MetaMask untuk menerbitkan tiket.")
 
     with st.form("create_form"):
         c1, c2 = st.columns(2)
@@ -464,7 +531,8 @@ def page_create():
 
         c3, c4 = st.columns(2)
         price = c3.number_input("Harga (ETH)", min_value=0.0, value=0.05, step=0.01, format="%.4f")
-        quota = c4.number_input("Kuota", min_value=0, value=100, step=1)
+        quota = c4.number_input("Kuota total event/kategori/harga", min_value=1, value=100, step=1)
+        st.caption("Satu kali penerbitan membuat satu NFT. Ulangi penerbitan dengan kombinasi event, kategori, harga, dan tanggal yang sama sampai kuota tercapai.")
 
         c5, c6 = st.columns(2)
         d = c5.date_input("Tanggal konser", min_value=datetime.now().date())
@@ -617,48 +685,103 @@ def page_detail():
 
 
 def page_mine():
-    header("Tiket Saya & Transfer", "Tiket milik wallet aktif dan pemindahan kepemilikan.")
-    mine = [t for t in load_tickets() if t["owner"].lower() == active.lower()]
+    header("Tiket Saya & Pembelian", "Beli tiket yang sedang dijual atau lihat tiket milik wallet aktif.")
+    tickets = load_tickets()
+    mine = [t for t in tickets if t["owner"].lower() == active.lower()]
     st.markdown(f"Wallet aktif: <span class='mono'>{active}</span>", unsafe_allow_html=True)
-    if not mine:
-        st.info("Wallet ini belum memiliki tiket.")
-        return
-
-    st.dataframe(ticket_df(mine).drop(columns=["Pemilik"]), hide_index=True)
-
-    st.subheader("Transfer / Pembelian Tiket")
-    st.caption(
-        "Kontrak tidak memiliki fungsi pembayaran. Pembelian disimulasikan sebagai "
-        "transfer kepemilikan dari pemilik tiket ke pembeli."
-    )
-    transferable = [t for t in mine if t["status"] < 5]
-    if not transferable:
-        st.warning("Semua tiket Anda sudah check-in/terpakai sehingga tidak dapat ditransfer.")
-        return
-
-    tid = st.selectbox(
-        "Tiket yang dipindahkan",
-        [t["id"] for t in transferable],
-        format_func=lambda i: f"#{i} · {next(t['event'] for t in transferable if t['id'] == i)}",
-    )
-    pick = st.selectbox(
-        "Pilih penerima dari akun Hardhat",
-        ["(ketik manual)"] + [f"#{i} · {a}" for i, a in enumerate(accounts) if a.lower() != active.lower()],
-    )
-    manual = st.text_input("Alamat penerima", value="" if pick == "(ketik manual)" else pick.split(" · ")[1])
-    confirm = st.checkbox("Saya yakin ingin memindahkan tiket ini")
-
-    if st.button("🚀 Kirim Transfer", disabled=not confirm):
-        to = manual.strip()
-        if not Web3.is_address(to):
-            st.error("Alamat penerima tidak valid.")
-        elif to.lower() == active.lower():
-            st.error("Penerima tidak boleh sama dengan pengirim.")
-        elif int(to, 16) == 0:
-            st.error("Alamat tujuan tidak boleh alamat nol.")
+    st.subheader("Tiket yang sedang dijual")
+    chain_now = w3.eth.get_block("latest")["timestamp"]
+    on_sale = [t for t in tickets if t["status"] == 2 and t["date"] > chain_now]
+    if on_sale:
+        st.dataframe(ticket_df(on_sale), hide_index=True)
+        if active.lower() == promoter_addr.lower():
+            st.info("Promotor tidak dapat membeli tiketnya sendiri. Pilih wallet pembeli di sidebar.")
+        elif active_role == "Petugas Gerbang":
+            st.info("Wallet petugas gerbang tidak dapat membeli tiket. Pilih wallet pribadi yang tidak ditunjuk sebagai petugas.")
         else:
-            fn = ticket_contract.functions.transferTicket(tid, Web3.to_checksum_address(to))
-            if send_tx(f"Transfer tiket #{tid}", fn, active):
+            tid = st.selectbox(
+                "Pilih tiket",
+                [t["id"] for t in on_sale],
+                format_func=lambda i: f"#{i} · {next(t['event'] for t in on_sale if t['id'] == i)} · {next(t['price'] for t in on_sale if t['id'] == i):g} ETH",
+            )
+            chosen = next(t for t in on_sale if t["id"] == tid)
+            st.caption(f"Pembayaran tepat {chosen['price']:g} ETH akan ditahan kontrak sampai tanggal konser.")
+            confirm = st.checkbox("Konfirmasi pembelian; pembayaran tidak dapat dibatalkan setelah transaksi berhasil")
+            if st.button("Beli Tiket", disabled=not confirm):
+                fn = ticket_contract.functions.purchaseTicket(tid)
+                if send_tx(f"Pembelian tiket #{tid}", fn, active, value=chosen["price_wei"]):
+                    st.rerun()
+    else:
+        st.info("Belum ada tiket berstatus ON_SALE.")
+
+    st.subheader("Tiket milik saya")
+    if mine:
+        st.dataframe(ticket_df(mine).drop(columns=["Pemilik"]), hide_index=True)
+    else:
+        st.info("Wallet ini belum memiliki tiket.")
+
+    transfer_candidates = [
+        t for t in mine
+        if t["status"] == 3
+        and t["date"] > chain_now
+        and not ticket_contract.functions.giftTransferUsed(t["id"]).call()
+    ]
+    if transfer_candidates:
+        st.subheader("Kirim tiket ke orang lain")
+        st.caption("Satu kali transfer gratis per tiket ke wallet pribadi yang bukan promotor atau petugas gerbang. Transfer hanya berlaku sebelum validasi dan tanggal konser.")
+        transfer_id = st.selectbox(
+            "Pilih tiket untuk dikirim",
+            [t["id"] for t in transfer_candidates],
+            format_func=lambda i: f"#{i} · {next(t['event'] for t in transfer_candidates if t['id'] == i)}",
+            key="gift_transfer_ticket_id",
+        )
+        recipient_options = ["Ketik alamat manual"] + [
+            f"#{i} · {account}"
+            for i, account in enumerate(accounts)
+            if account.lower() != active.lower()
+            and account.lower() != promoter_addr.lower()
+            and not ticket_contract.functions.isGate(account).call()
+        ]
+        recipient_choice = st.selectbox("Penerima", recipient_options, key="gift_transfer_recipient")
+        if recipient_choice == "Ketik alamat manual":
+            recipient_value = st.text_input("Alamat wallet penerima", key="gift_transfer_address")
+        else:
+            recipient_value = recipient_choice.split(" · ", 1)[1]
+            st.caption(f"Alamat penerima: `{recipient_value}`")
+        transfer_confirm = st.checkbox("Saya yakin mengirim tiket ini; jatah transfer satu kali akan digunakan", key="gift_transfer_confirm")
+        if st.button("Kirim Tiket", disabled=not transfer_confirm):
+            if not Web3.is_address(recipient_value):
+                st.error("Alamat wallet penerima tidak valid.")
+            elif recipient_value.lower() == active.lower():
+                st.error("Penerima harus berbeda dari wallet aktif.")
+            elif recipient_value.lower() == promoter_addr.lower() or ticket_contract.functions.isGate(Web3.to_checksum_address(recipient_value)).call():
+                st.error("Penerima harus wallet pribadi, bukan wallet promotor atau petugas gerbang.")
+            else:
+                fn = ticket_contract.functions.transferTicket(transfer_id, Web3.to_checksum_address(recipient_value))
+                if send_tx(f"Kirim tiket #{transfer_id}", fn, active):
+                    st.rerun()
+
+    refund_candidates = [
+        t for t in mine
+        if t["status"] == 7
+        and t["transferred_once"]
+        and not ticket_contract.functions.refunded(t["id"]).call()
+    ]
+    if refund_candidates:
+        st.subheader("Refund tiket dibatalkan")
+        refund_id = st.selectbox(
+            "Pilih tiket untuk refund",
+            [t["id"] for t in refund_candidates],
+            key="refund_ticket_id",
+        )
+        refund_ticket = next(t for t in refund_candidates if t["id"] == refund_id)
+        st.caption(f"Refund penuh: {refund_ticket['price']:g} ETH ke wallet aktif.")
+        if st.button("Ambil Refund"):
+            if send_tx(
+                f"Refund tiket #{refund_id}",
+                ticket_contract.functions.refundTicket(refund_id),
+                active,
+            ):
                 st.rerun()
 
 
@@ -687,7 +810,32 @@ def page_status():
     t = tickets[tid - 1]
     st.markdown(f"Status saat ini: {badge(t['status'])}", unsafe_allow_html=True)
 
-    if t["status"] >= len(STATUS) - 1:
+    if t["status"] == 7:
+        st.info("Tiket dibatalkan. Pemilik dapat mengambil refund di menu Tiket Saya & Pembelian.")
+        return
+
+    if active.lower() == promoter_addr.lower() and t["status"] < 5 and t["date"] > w3.eth.get_block("latest")["timestamp"]:
+        if st.button(f"Batalkan tiket #{tid} dan izinkan refund"):
+            if send_tx(f"Batalkan tiket #{tid}", ticket_contract.functions.cancelTicket(tid), active):
+                st.rerun()
+
+    if (
+        ticket_contract.functions.paymentRecipient(tid).call().lower() == active.lower()
+        and t["transferred_once"]
+        and t["status"] != 7
+        and t["date"] <= w3.eth.get_block("latest")["timestamp"]
+        and not ticket_contract.functions.paymentClaimed(tid).call()
+    ):
+        st.caption("Hasil penjualan dapat diambil setelah tanggal konser.")
+        if st.button(f"Ambil pembayaran tiket #{tid}"):
+            if send_tx(f"Ambil pembayaran tiket #{tid}", ticket_contract.functions.claimPayment(tid), active):
+                st.rerun()
+
+    if t["status"] == 2:
+        st.info("Status SOLD ditetapkan otomatis setelah pembeli membayar melalui menu Tiket Saya & Pembelian.")
+        return
+
+    if t["status"] == 6:
         st.info("Tiket sudah USED. Status akhir, tidak dapat diubah lagi.")
         return
 
@@ -695,7 +843,7 @@ def page_status():
     needed = "Petugas Gerbang" if nxt >= GATE_FROM else "Promotor"
     st.markdown(f"Tahap berikutnya: {badge(nxt)} · wajib ditetapkan oleh **{needed}**", unsafe_allow_html=True)
     if active_role != needed:
-        st.warning(f"Wallet aktif berperan **{active_role}**. Ganti ke akun {needed} di sidebar.")
+        st.warning(f"Wallet aktif berperan **{active_role}**. Sambungkan wallet {needed} melalui MetaMask.")
 
     if st.button(f"➡️ Ubah ke {STATUS[nxt][0]}", disabled=active_role != needed):
         if send_tx(f"Status tiket #{tid} → {STATUS[nxt][0]}", ticket_contract.functions.updateStatus(tid, nxt), active):
@@ -722,7 +870,9 @@ def page_verify():
         t = None
     else:
         t = parse_ticket(ticket_contract.functions.getTicket(int(tid)).call())
-        if t["status"] == 6:
+        if t["status"] == 7:
+            verdict, color, note = "DIBATALKAN", "#64748b", "Tiket dibatalkan; pemilik dapat mengambil refund penuh."
+        elif t["status"] == 6:
             verdict, color, note = "SUDAH DIPAKAI", "#f59e0b", "Tiket sudah berstatus USED."
         elif t["status"] >= 3:
             verdict, color, note = "VALID", "#22c55e", "Tiket sah dan belum dipakai."
@@ -760,7 +910,7 @@ def page_wallet():
     c[1].metric("Saldo (ETH)", f"{float(Web3.from_wei(w3.eth.get_balance(active), 'ether')):.4f}")
     c[2].metric("Jumlah transaksi (nonce)", w3.eth.get_transaction_count(active))
 
-    st.subheader("Daftar Akun")
+    st.subheader("Wallet tersambung")
     st.dataframe(
         pd.DataFrame(
             [
@@ -784,12 +934,17 @@ def page_wallet():
 
     st.subheader("Administrasi Petugas Gerbang")
     st.caption("Hanya promotor yang dapat menunjuk atau mencabut petugas gerbang.")
-    target = st.selectbox("Akun", accounts, format_func=lambda a: f"{short(a)} · {role_of(a)}", key="gate_target")
+    target = st.text_input("Alamat wallet petugas", key="gate_target")
     allow = st.radio("Tindakan", ["Tunjuk sebagai petugas gerbang", "Cabut akses"], horizontal=True)
-    if st.button("Simpan perubahan"):
-        fn = ticket_contract.functions.setGate(target, allow.startswith("Tunjuk"))
-        if send_tx("Atur petugas gerbang", fn, active):
-            st.rerun()
+    if st.button("Simpan perubahan", disabled=active_role != "Promotor"):
+        if not Web3.is_address(target):
+            st.error("Masukkan alamat wallet yang valid.")
+        else:
+            fn = ticket_contract.functions.setGate(
+                Web3.to_checksum_address(target), allow.startswith("Tunjuk")
+            )
+            if send_tx("Atur petugas gerbang", fn, active):
+                st.rerun()
 
 
 # =========================================

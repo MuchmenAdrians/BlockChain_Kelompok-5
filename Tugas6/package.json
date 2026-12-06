@@ -107,6 +107,7 @@
     "diff": "^7.0.0",
     "difflib": "^0.2.4",
     "dir-glob": "^3.0.1",
+    "dotenv": "^18.0.10",
     "dunder-proto": "^1.0.1",
     "eastasianwidth": "^0.2.0",
     "elliptic": "^6.6.1",

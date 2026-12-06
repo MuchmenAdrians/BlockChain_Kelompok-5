@@ -1,4 +1,6 @@
 .venv/
+.env
+.streamlit/secrets.toml
 node_modules/
 cache/
 artifacts/

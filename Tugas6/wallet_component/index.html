@@ -1,0 +1,104 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin: 0; font: 13px sans-serif; color: #aaa; }
+    #message { padding: 3px 0; }
+    button { padding: 7px 12px; border: 1px solid #777; border-radius: 7px; background: #262730; color: white; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <button id="action">Sambungkan MetaMask</button>
+  <div id="message"></div>
+  <script>
+    const message = document.getElementById("message");
+    const button = document.getElementById("action");
+    let lastRequestId = null;
+    let lastResult = null;
+    let currentArgs = {};
+
+    function sendValue(value) {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setComponentValue",
+        value,
+        dataType: "json"
+      }, "*");
+    }
+
+    function ready() {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:componentReady",
+        apiVersion: 1
+      }, "*");
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setFrameHeight",
+        height: 62
+      }, "*");
+    }
+
+    button.addEventListener("click", async () => {
+      const ethereum = window.ethereum || window.parent.ethereum;
+      try {
+        if (currentArgs.action === "send" && currentArgs.transaction) {
+          if (!ethereum) throw new Error("MetaMask tidak ditemukan.");
+          const chainId = await ethereum.request({ method: "eth_chainId" });
+          if (parseInt(chainId, 16) !== 11155111) {
+            throw new Error("Pilih jaringan Sepolia di MetaMask terlebih dahulu.");
+          }
+          const accounts = await ethereum.request({ method: "eth_accounts" });
+          if (!accounts.some((account) => account.toLowerCase() === currentArgs.transaction.from.toLowerCase())) {
+            throw new Error("Akun MetaMask tidak cocok. Sambungkan wallet yang benar.");
+          }
+          const txHash = await ethereum.request({
+            method: "eth_sendTransaction",
+            params: [currentArgs.transaction]
+          });
+          lastResult = { ok: true, tx_hash: txHash };
+          message.textContent = "Transaksi dikirim. Menunggu konfirmasi blockchain...";
+          sendValue(lastResult);
+          button.disabled = true;
+        } else {
+          if (!ethereum) throw new Error("MetaMask tidak ditemukan. Buka aplikasi ini di browser yang memasang MetaMask.");
+          const accounts = await ethereum.request({ method: "eth_requestAccounts" });
+          const chainId = await ethereum.request({ method: "eth_chainId" });
+          const result = { ok: true, address: accounts[0], chainId };
+          message.textContent = "Wallet tersambung.";
+          sendValue(result);
+        }
+      } catch (error) {
+        const result = { ok: false, error: error.message || String(error) };
+        message.textContent = result.error;
+        sendValue(result);
+      }
+    });
+
+    window.addEventListener("message", async (event) => {
+      const data = event.data;
+      if (!data || data.type !== "streamlit:render") return;
+      const args = data.args || {};
+      currentArgs = args;
+      if (args.action === "send" && args.transaction && args.request_id) {
+        button.textContent = "Lanjutkan transaksi di MetaMask";
+        if (lastRequestId !== args.request_id) {
+          lastRequestId = args.request_id;
+          lastResult = null;
+          button.disabled = false;
+          message.textContent = "Klik tombol ini, lalu setujui transaksi di MetaMask.";
+        } else if (lastResult) {
+          sendValue(lastResult);
+        }
+      } else {
+        button.textContent = "Sambungkan MetaMask";
+        button.disabled = false;
+      }
+    });
+
+    ready();
+  </script>
+</body>
+</html>

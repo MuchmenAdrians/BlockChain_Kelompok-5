@@ -1,0 +1,28 @@
+'npx hardhat clean' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+'npx hardhat clean --global' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+'npx hardhat compile --force' running (wd: C:\Users\Hype AMD\BlockChain_Kelompok-5\Tugas6)
+INFO:Printers:
+Compiled with Builder
+Total number of contracts in source files: 2
+Number of contracts in dependencies: 19
+Source lines of code (SLOC) in source files: 330
+Source lines of code (SLOC) in dependencies: 1608
+Number of  assembly lines: 0
+Number of optimization issues: 2
+Number of informational issues: 58
+Number of low issues: 15
+Number of medium issues: 11
+Number of high issues: 1
+
+Use: Openzeppelin-ERC721
+ERCs: ERC165, ERC721
+
++------------------+-------------+---------------+------------+--------------+-------------+
+| Name             | # functions | ERCS          | ERC20 info | Complex code | Features    |
++------------------+-------------+---------------+------------+--------------+-------------+
+| ConcertTicketing | 73          | ERC165,ERC721 |            | No           | Receive ETH |
+|                  |             |               |            |              | Send ETH    |
+| Lock             | 2           |               |            | No           | Receive ETH |
+|                  |             |               |            |              | Send ETH    |
++------------------+-------------+---------------+------------+--------------+-------------+
+INFO:Slither:. analyzed (21 contracts)
