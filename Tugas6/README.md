@@ -127,9 +127,10 @@ Isi dengan endpoint RPC **Sepolia** dan alamat kontrak yang benar:
 ```toml
 SEPOLIA_RPC_URL = "https://eth-sepolia.g.alchemy.com/v2/API_KEY_ANDA"
 CONTRACT_ADDRESS = "0xALAMAT_KONTRAK_SEPOLIA"
+WALLETCONNECT_PROJECT_ID = "PROJECT_ID_WALLETCONNECT_ANDA"
 ```
 
-Ganti kedua nilai contoh dengan nilai proyekmu. Alamat kontrak dapat dilihat di `deployment.json` setelah deploy. Jangan masukkan `DEPLOYER_PRIVATE_KEY` ke file ini.
+Ganti ketiga nilai contoh dengan nilai proyekmu. `WALLETCONNECT_PROJECT_ID` diperlukan untuk membuka WalletConnect dari browser mobile. Alamat kontrak dapat dilihat di `deployment.json` setelah deploy. Jangan masukkan `DEPLOYER_PRIVATE_KEY` ke file ini.
 
 ### 2. Mulai Streamlit
 
@@ -139,12 +140,14 @@ streamlit run app.py
 
 Buka URL lokal yang ditampilkan di terminal, biasanya `http://localhost:8501`. Untuk aplikasi Sepolia ini **tidak perlu menjalankan** `npx hardhat node`; perintah itu membuat jaringan lokal dengan chain ID `31337`.
 
-### 3. Sambungkan MetaMask
+### 3. Sambungkan wallet
 
 1. Pilih jaringan **Sepolia** dengan Chain ID **`11155111`**.
 2. Pilih wallet yang ingin digunakan.
-3. Klik **Sambungkan MetaMask** di sidebar Streamlit.
-4. Setujui koneksi. Setiap transaksi perlu diperiksa dan disetujui lagi di MetaMask.
+3. Klik **Sambungkan Wallet** di sidebar Streamlit.
+4. Jika browser memiliki provider MetaMask, koneksi akan menggunakan provider tersebut.
+5. Jika membuka aplikasi dari browser HP biasa, gunakan WalletConnect/QR untuk membuka MetaMask Mobile dan setujui koneksi.
+6. Setiap transaksi perlu diperiksa dan disetujui lagi di wallet.
 
 Nama jaringan saja tidak cukup; periksa chain ID-nya. Jika aplikasi melaporkan `31337`, wallet masih terhubung ke Hardhat lokal atau entri jaringan yang salah.
 
@@ -198,12 +201,13 @@ Setiap transaksi tulis memakai SepoliaETH untuk gas. Pembeli juga membayar harga
    ```toml
    SEPOLIA_RPC_URL = "https://eth-sepolia.g.alchemy.com/v2/API_KEY_ANDA"
    CONTRACT_ADDRESS = "0xALAMAT_KONTRAK_SEPOLIA"
+   WALLETCONNECT_PROJECT_ID = "PROJECT_ID_WALLETCONNECT_ANDA"
    ```
 
 4. Simpan dan deploy/restart aplikasi.
-5. Buka aplikasi di browser yang memiliki MetaMask, pilih Sepolia, lalu sambungkan wallet.
+5. Buka aplikasi di browser yang memiliki MetaMask atau dari browser HP biasa, pilih Sepolia, lalu sambungkan wallet.
 
-> Streamlit Cloud hanya memerlukan RPC Sepolia dan alamat kontrak. **Jangan menaruh `DEPLOYER_PRIVATE_KEY` di Streamlit Secrets.** MetaMask di browser menandatangani transaksi pengguna.
+> Streamlit Cloud memerlukan RPC Sepolia, alamat kontrak, dan Project ID WalletConnect untuk fallback mobile. **Jangan menaruh `DEPLOYER_PRIVATE_KEY` di Streamlit Secrets.** Wallet di browser menandatangani transaksi pengguna.
 
 ## Pengujian dan analisis
 
@@ -260,7 +264,7 @@ Tugas6/
 | Transaksi gagal karena saldo | Wallet pengirim perlu SepoliaETH untuk gas; pembeli juga perlu saldo untuk harga tiket. |
 | ABI tidak ditemukan | Pastikan `contracts/ConcertTicketing.abi.json` ada di repositori. |
 | Alamat kontrak tidak ditemukan di Sepolia | Periksa `CONTRACT_ADDRESS` dan pastikan berasal dari deployment jaringan Sepolia. |
-| MetaMask tidak muncul | Buka aplikasi di browser yang memasang ekstensi MetaMask dan klik tombol sambungkan di sidebar. |
+| Wallet tidak muncul | Buka aplikasi di browser dengan MetaMask atau gunakan WalletConnect/QR untuk MetaMask Mobile. Periksa `WALLETCONNECT_PROJECT_ID`. |
 
 ---
 

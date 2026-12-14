@@ -20,6 +20,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+from streamlit.errors import StreamlitSecretNotFoundError
 from web3 import Web3
 
 try:
@@ -38,13 +39,20 @@ st.set_page_config(page_title="ConcertChain", page_icon="🎫", layout="wide")
 PROJECT_DIR = Path(__file__).parent
 ABI_PATH = PROJECT_DIR / "contracts" / "ConcertTicketing.abi.json"
 wallet_component = components.declare_component(
-    "concertchain_metamask", path=str(PROJECT_DIR / "wallet_component")
+    "concertchain_wallet", path=str(PROJECT_DIR / "wallet_component")
 )
 
-RPC_URL = st.secrets.get("SEPOLIA_RPC_URL", os.getenv("SEPOLIA_RPC_URL", ""))
-CONTRACT_ADDRESS_SETTING = st.secrets.get(
-    "CONTRACT_ADDRESS", os.getenv("CONTRACT_ADDRESS", "")
-)
+
+def secret_or_env(name):
+    try:
+        return st.secrets.get(name, os.getenv(name, ""))
+    except StreamlitSecretNotFoundError:
+        return os.getenv(name, "")
+
+
+RPC_URL = secret_or_env("SEPOLIA_RPC_URL")
+CONTRACT_ADDRESS_SETTING = secret_or_env("CONTRACT_ADDRESS")
+WALLETCONNECT_PROJECT_ID = secret_or_env("WALLETCONNECT_PROJECT_ID")
 if not CONTRACT_ADDRESS_SETTING:
     deployment_path = PROJECT_DIR / "deployment.json"
     if deployment_path.exists():
@@ -245,12 +253,12 @@ def log_tx(action, tx_hash, status, detail=""):
 
 
 def send_tx(label, fn, sender, value=0):
-    """Simulasikan transaksi, minta MetaMask menandatanganinya, lalu tunggu receipt."""
+    """Simulasikan transaksi, minta wallet menandatanganinya, lalu tunggu receipt."""
     if not st.session_state.get("wallet_address"):
-        st.error("Sambungkan MetaMask terlebih dahulu.")
+        st.error("Sambungkan wallet terlebih dahulu.")
         return None
     if sender.lower() != st.session_state.wallet_address.lower():
-        st.error("Wallet MetaMask berubah. Sambungkan wallet yang akan mengirim transaksi.")
+        st.error("Wallet berubah. Sambungkan wallet yang akan mengirim transaksi.")
         return None
 
     try:
@@ -272,6 +280,7 @@ def send_tx(label, fn, sender, value=0):
     result = wallet_component(
         action="send",
         request_id=pending["request_id"],
+        walletconnect_project_id=WALLETCONNECT_PROJECT_ID,
         transaction={
             "from": Web3.to_checksum_address(sender),
             "to": ticket_contract.address,
@@ -282,11 +291,11 @@ def send_tx(label, fn, sender, value=0):
         default=None,
     )
     if result is None:
-        st.info("Klik tombol MetaMask di bawah, lalu periksa dan setujui transaksi di MetaMask.")
+        st.info("Klik tombol wallet di bawah, lalu periksa dan setujui transaksi di wallet.")
         return None
     if not result.get("ok"):
         st.session_state.pop("pending_wallet_tx", None)
-        detail = result.get("error", "Transaksi tidak disetujui di MetaMask.")
+        detail = result.get("error", "Transaksi tidak disetujui di wallet.")
         log_tx(label, "-", "❌ Ditolak", detail[:150])
         st.error(f"Transaksi tidak dikirim: {detail}")
         return None
@@ -368,6 +377,7 @@ with st.sidebar:
     st.divider()
     connect_result = wallet_component(
         action="idle",
+        walletconnect_project_id=WALLETCONNECT_PROJECT_ID,
         key="wallet_connection",
         default=None,
     )
@@ -384,7 +394,7 @@ with st.sidebar:
             if chain_id != 11155111:
                 st.session_state.wallet_address = None
                 st.session_state.wallet_connection_error = (
-                    f"MetaMask melaporkan chain ID {chain_id}; pilih Sepolia (11155111). "
+                    f"Wallet melaporkan chain ID {chain_id}; pilih Sepolia (11155111). "
                     f"Wallet yang terdeteksi: {connect_result['address']}"
                 )
             else:
@@ -393,7 +403,7 @@ with st.sidebar:
         except (TypeError, ValueError):
             st.session_state.wallet_address = None
             st.session_state.wallet_connection_error = (
-                f"Informasi jaringan MetaMask tidak terbaca. Wallet yang terdeteksi: "
+                f"Informasi jaringan wallet tidak terbaca. Wallet yang terdeteksi: "
                 f"{connect_result.get('address', 'tidak diketahui')}"
             )
     if st.session_state.wallet_connection_error:
@@ -407,7 +417,7 @@ with st.sidebar:
         st.caption(f"Peran: **{active_role}**")
         st.caption(f"Saldo: {float(Web3.from_wei(w3.eth.get_balance(active), 'ether')):.4f} Sepolia ETH")
     else:
-        st.caption("Hubungkan wallet MetaMask untuk membeli tiket atau mengelola tiket.")
+        st.caption("Hubungkan wallet untuk membeli tiket atau mengelola tiket.")
     st.divider()
     st.success(f"🟢 Sepolia · blok {w3.eth.block_number}")
 
@@ -521,7 +531,7 @@ def page_create():
     header("Terbitkan Tiket", "Hanya promotor yang dapat membuat tiket baru.")
     is_promoter = active.lower() == promoter_addr.lower()
     if not is_promoter:
-        st.warning("Wallet aktif bukan promotor. Sambungkan wallet promotor melalui MetaMask untuk menerbitkan tiket.")
+        st.warning("Wallet aktif bukan promotor. Sambungkan wallet promotor untuk menerbitkan tiket.")
 
     with st.form("create_form"):
         c1, c2 = st.columns(2)
@@ -843,7 +853,7 @@ def page_status():
     needed = "Petugas Gerbang" if nxt >= GATE_FROM else "Promotor"
     st.markdown(f"Tahap berikutnya: {badge(nxt)} · wajib ditetapkan oleh **{needed}**", unsafe_allow_html=True)
     if active_role != needed:
-        st.warning(f"Wallet aktif berperan **{active_role}**. Sambungkan wallet {needed} melalui MetaMask.")
+        st.warning(f"Wallet aktif berperan **{active_role}**. Sambungkan wallet {needed}.")
 
     if st.button(f"➡️ Ubah ke {STATUS[nxt][0]}", disabled=active_role != needed):
         if send_tx(f"Status tiket #{tid} → {STATUS[nxt][0]}", ticket_contract.functions.updateStatus(tid, nxt), active):

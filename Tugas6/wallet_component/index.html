@@ -10,7 +10,7 @@
   </style>
 </head>
 <body>
-  <button id="action">Sambungkan MetaMask</button>
+  <button id="action">Sambungkan Wallet</button>
   <div id="message"></div>
   <script>
     const message = document.getElementById("message");
@@ -18,6 +18,8 @@
     let lastRequestId = null;
     let lastResult = null;
     let currentArgs = {};
+    let walletConnectProvider = null;
+    let walletConnectImportPromise = null;
 
     function sendValue(value) {
       window.parent.postMessage({
@@ -41,18 +43,71 @@
       }, "*");
     }
 
-    button.addEventListener("click", async () => {
-      const ethereum = window.ethereum || window.parent.ethereum;
+    function getInjectedProvider() {
+      if (window.ethereum) return window.ethereum;
       try {
+        if (window.parent && window.parent.ethereum) return window.parent.ethereum;
+      } catch (_) {}
+      return null;
+    }
+
+    async function getWalletConnectProvider() {
+      if (walletConnectProvider) return walletConnectProvider;
+      const projectId = currentArgs.walletconnect_project_id;
+      if (!projectId) {
+        throw new Error(
+          "WalletConnect belum dikonfigurasi. Tambahkan WALLETCONNECT_PROJECT_ID di Streamlit Secrets."
+        );
+      }
+
+      if (!walletConnectImportPromise) {
+        walletConnectImportPromise = import(
+          "https://esm.sh/@walletconnect/ethereum-provider@2.21.5"
+        );
+      }
+      const module = await walletConnectImportPromise;
+      const EthereumProvider = module.default || module.EthereumProvider;
+      walletConnectProvider = await EthereumProvider.init({
+        projectId,
+        chains: [11155111],
+        optionalChains: [11155111],
+        showQrModal: true,
+        metadata: {
+          name: "ConcertChain",
+          description: "Aplikasi tiket konser berbasis blockchain",
+          url: window.location.origin,
+          icons: []
+        }
+      });
+      return walletConnectProvider;
+    }
+
+    async function ensureProvider() {
+      const injected = getInjectedProvider();
+      if (injected) return { provider: injected, kind: "injected" };
+
+      const provider = await getWalletConnectProvider();
+      if (!provider.session) {
+        await provider.connect({
+          chains: [11155111],
+          optionalChains: [11155111]
+        });
+      }
+      return { provider, kind: "walletconnect" };
+    }
+
+    button.addEventListener("click", async () => {
+      try {
+        const selected = await ensureProvider();
+        const ethereum = selected.provider;
         if (currentArgs.action === "send" && currentArgs.transaction) {
-          if (!ethereum) throw new Error("MetaMask tidak ditemukan.");
           const chainId = await ethereum.request({ method: "eth_chainId" });
           if (parseInt(chainId, 16) !== 11155111) {
-            throw new Error("Pilih jaringan Sepolia di MetaMask terlebih dahulu.");
+            throw new Error("Pilih jaringan Sepolia di wallet terlebih dahulu.");
           }
           const accounts = await ethereum.request({ method: "eth_accounts" });
           if (!accounts.some((account) => account.toLowerCase() === currentArgs.transaction.from.toLowerCase())) {
-            throw new Error("Akun MetaMask tidak cocok. Sambungkan wallet yang benar.");
+            throw new Error("Akun wallet tidak cocok. Sambungkan wallet yang benar.");
           }
           const txHash = await ethereum.request({
             method: "eth_sendTransaction",
@@ -63,8 +118,12 @@
           sendValue(lastResult);
           button.disabled = true;
         } else {
-          if (!ethereum) throw new Error("MetaMask tidak ditemukan. Buka aplikasi ini di browser yang memasang MetaMask.");
-          const accounts = await ethereum.request({ method: "eth_requestAccounts" });
+          let accounts;
+          if (selected.kind === "injected") {
+            accounts = await ethereum.request({ method: "eth_requestAccounts" });
+          } else {
+            accounts = await ethereum.request({ method: "eth_accounts" });
+          }
           const chainId = await ethereum.request({ method: "eth_chainId" });
           const result = { ok: true, address: accounts[0], chainId };
           message.textContent = "Wallet tersambung.";
@@ -83,17 +142,17 @@
       const args = data.args || {};
       currentArgs = args;
       if (args.action === "send" && args.transaction && args.request_id) {
-        button.textContent = "Lanjutkan transaksi di MetaMask";
+        button.textContent = "Lanjutkan transaksi di wallet";
         if (lastRequestId !== args.request_id) {
           lastRequestId = args.request_id;
           lastResult = null;
           button.disabled = false;
-          message.textContent = "Klik tombol ini, lalu setujui transaksi di MetaMask.";
+          message.textContent = "Klik tombol ini, lalu setujui transaksi di wallet.";
         } else if (lastResult) {
           sendValue(lastResult);
         }
       } else {
-        button.textContent = "Sambungkan MetaMask";
+        button.textContent = "Sambungkan Wallet";
         button.disabled = false;
       }
     });
