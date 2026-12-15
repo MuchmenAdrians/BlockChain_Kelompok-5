@@ -1,77 +1,154 @@
 <!doctype html>
-<html>
+<html lang="id">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <style>
-    body { margin: 0; font: 13px sans-serif; color: #aaa; }
-    #message { padding: 3px 0; }
-    button { padding: 7px 12px; border: 1px solid #777; border-radius: 7px; background: #262730; color: white; cursor: pointer; }
+    body {
+      margin: 0;
+      font: 13px sans-serif;
+      color: #aaa;
+    }
+
+    #message {
+      padding: 5px 0;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    button {
+      padding: 8px 13px;
+      border: 1px solid #777;
+      border-radius: 7px;
+      background: #262730;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
   </style>
 </head>
+
 <body>
   <button id="action">Sambungkan Wallet</button>
-  <div id="message"></div>
+  <div id="message">Menyiapkan koneksi wallet...</div>
+
   <script>
     const message = document.getElementById("message");
     const button = document.getElementById("action");
+
+    const SEPOLIA_CHAIN_ID = 11155111;
+
     let lastRequestId = null;
     let lastResult = null;
     let currentArgs = {};
+
     let walletConnectProvider = null;
     let walletConnectImportPromise = null;
 
+    // Mengirim hasil ke Streamlit
     function sendValue(value) {
       window.parent.postMessage({
         isStreamlitMessage: true,
         type: "streamlit:setComponentValue",
-        value,
+        value: value,
         dataType: "json"
       }, "*");
     }
 
+    // Memberitahu Streamlit bahwa komponen siap
     function ready() {
       window.parent.postMessage({
         isStreamlitMessage: true,
         type: "streamlit:componentReady",
         apiVersion: 1
       }, "*");
+
       window.parent.postMessage({
         isStreamlitMessage: true,
         type: "streamlit:setFrameHeight",
-        height: 62
+        height: 75
       }, "*");
     }
 
+    // Mencari provider wallet yang tersedia
     function getInjectedProvider() {
-      if (window.ethereum) return window.ethereum;
       try {
-        if (window.parent && window.parent.ethereum) return window.parent.ethereum;
-      } catch (_) {}
-      return null;
+        const ethereum = window.ethereum;
+
+        if (!ethereum) {
+          return null;
+        }
+
+        // Jika terdapat beberapa provider
+        if (Array.isArray(ethereum.providers)) {
+          const metamask = ethereum.providers.find(
+            provider => provider.isMetaMask
+          );
+
+          if (metamask) {
+            return metamask;
+          }
+
+          return ethereum.providers[0] || null;
+        }
+
+        return ethereum;
+      } catch (error) {
+        console.warn("Gagal mendeteksi injected wallet:", error);
+        return null;
+      }
     }
 
+    // Import WalletConnect dengan mekanisme retry
+    async function loadWalletConnect() {
+      if (walletConnectImportPromise) {
+        return walletConnectImportPromise;
+      }
+
+      walletConnectImportPromise = import(
+        "https://esm.sh/@walletconnect/ethereum-provider@2.21.5"
+      ).catch(error => {
+        walletConnectImportPromise = null;
+        throw error;
+      });
+
+      return walletConnectImportPromise;
+    }
+
+    // Inisialisasi WalletConnect
     async function getWalletConnectProvider() {
-      if (walletConnectProvider) return walletConnectProvider;
+      if (walletConnectProvider) {
+        return walletConnectProvider;
+      }
+
       const projectId = currentArgs.walletconnect_project_id;
+
       if (!projectId) {
         throw new Error(
-          "WalletConnect belum dikonfigurasi. Tambahkan WALLETCONNECT_PROJECT_ID di Streamlit Secrets."
+          "WalletConnect belum dikonfigurasi. " +
+          "Tambahkan WALLETCONNECT_PROJECT_ID di Streamlit Secrets."
         );
       }
 
-      if (!walletConnectImportPromise) {
-        walletConnectImportPromise = import(
-          "https://esm.sh/@walletconnect/ethereum-provider@2.21.5"
-        );
-      }
-      const module = await walletConnectImportPromise;
-      const EthereumProvider = module.default || module.EthereumProvider;
+      message.textContent = "Memuat WalletConnect...";
+
+      const module = await loadWalletConnect();
+
+      const EthereumProvider =
+        module.default || module.EthereumProvider;
+
       walletConnectProvider = await EthereumProvider.init({
-        projectId,
-        chains: [11155111],
-        optionalChains: [11155111],
+        projectId: projectId,
+
+        optionalChains: [SEPOLIA_CHAIN_ID],
+
         showQrModal: true,
+
         metadata: {
           name: "ConcertChain",
           description: "Aplikasi tiket konser berbasis blockchain",
@@ -79,79 +156,192 @@
           icons: []
         }
       });
+
       return walletConnectProvider;
     }
 
+    // Memilih provider wallet
     async function ensureProvider() {
       const injected = getInjectedProvider();
-      if (injected) return { provider: injected, kind: "injected" };
+
+      if (injected) {
+        return {
+          provider: injected,
+          kind: "injected"
+        };
+      }
 
       const provider = await getWalletConnectProvider();
+
       if (!provider.session) {
         await provider.connect({
-          chains: [11155111],
-          optionalChains: [11155111]
+          optionalChains: [SEPOLIA_CHAIN_ID]
         });
       }
-      return { provider, kind: "walletconnect" };
+
+      return {
+        provider: provider,
+        kind: "walletconnect"
+      };
     }
 
+    // Memeriksa jaringan Sepolia
+    async function checkSepolia(provider) {
+      const chainId = await provider.request({
+        method: "eth_chainId"
+      });
+
+      if (parseInt(chainId, 16) !== SEPOLIA_CHAIN_ID) {
+        throw new Error(
+          "Jaringan wallet bukan Sepolia. " +
+          "Silakan pilih jaringan Sepolia terlebih dahulu."
+        );
+      }
+
+      return chainId;
+    }
+
+    // Tombol koneksi dan transaksi
     button.addEventListener("click", async () => {
+      button.disabled = true;
+      message.textContent = "Menghubungkan wallet...";
+
       try {
         const selected = await ensureProvider();
         const ethereum = selected.provider;
-        if (currentArgs.action === "send" && currentArgs.transaction) {
-          const chainId = await ethereum.request({ method: "eth_chainId" });
-          if (parseInt(chainId, 16) !== 11155111) {
-            throw new Error("Pilih jaringan Sepolia di wallet terlebih dahulu.");
+
+        // MODE PENGIRIMAN TRANSAKSI
+        if (
+          currentArgs.action === "send" &&
+          currentArgs.transaction
+        ) {
+          await checkSepolia(ethereum);
+
+          const accounts = await ethereum.request({
+            method: "eth_accounts"
+          });
+
+          const expectedAddress =
+            currentArgs.transaction.from.toLowerCase();
+
+          const accountExists = accounts.some(
+            account => account.toLowerCase() === expectedAddress
+          );
+
+          if (!accountExists) {
+            throw new Error(
+              "Akun wallet tidak cocok. " +
+              "Sambungkan wallet dengan akun yang benar."
+            );
           }
-          const accounts = await ethereum.request({ method: "eth_accounts" });
-          if (!accounts.some((account) => account.toLowerCase() === currentArgs.transaction.from.toLowerCase())) {
-            throw new Error("Akun wallet tidak cocok. Sambungkan wallet yang benar.");
-          }
+
           const txHash = await ethereum.request({
             method: "eth_sendTransaction",
             params: [currentArgs.transaction]
           });
-          lastResult = { ok: true, tx_hash: txHash };
-          message.textContent = "Transaksi dikirim. Menunggu konfirmasi blockchain...";
+
+          lastResult = {
+            ok: true,
+            tx_hash: txHash
+          };
+
+          message.textContent =
+            "Transaksi berhasil dikirim. Menunggu konfirmasi blockchain...";
+
           sendValue(lastResult);
-          button.disabled = true;
-        } else {
-          let accounts;
-          if (selected.kind === "injected") {
-            accounts = await ethereum.request({ method: "eth_requestAccounts" });
-          } else {
-            accounts = await ethereum.request({ method: "eth_accounts" });
-          }
-          const chainId = await ethereum.request({ method: "eth_chainId" });
-          const result = { ok: true, address: accounts[0], chainId };
-          message.textContent = "Wallet tersambung.";
-          sendValue(result);
+
+          return;
         }
-      } catch (error) {
-        const result = { ok: false, error: error.message || String(error) };
-        message.textContent = result.error;
+
+        // MODE KONEKSI WALLET
+        let accounts;
+
+        if (selected.kind === "injected") {
+          accounts = await ethereum.request({
+            method: "eth_requestAccounts"
+          });
+        } else {
+          accounts = await ethereum.request({
+            method: "eth_accounts"
+          });
+        }
+
+        if (!accounts || accounts.length === 0) {
+          throw new Error(
+            "Tidak ada akun wallet yang tersedia."
+          );
+        }
+
+        const chainId = await ethereum.request({
+          method: "eth_chainId"
+        });
+
+        const result = {
+          ok: true,
+          address: accounts[0],
+          chainId: chainId
+        };
+
+        lastResult = result;
+
+        message.textContent = "Wallet berhasil tersambung.";
+
         sendValue(result);
+
+      } catch (error) {
+        console.error("Wallet error:", error);
+
+        const result = {
+          ok: false,
+          error: error.message || String(error)
+        };
+
+        lastResult = result;
+
+        message.textContent = result.error;
+
+        sendValue(result);
+
+      } finally {
+        button.disabled = false;
       }
     });
 
+    // Menerima perubahan argumen dari Streamlit
     window.addEventListener("message", async (event) => {
       const data = event.data;
-      if (!data || data.type !== "streamlit:render") return;
+
+      if (!data || data.type !== "streamlit:render") {
+        return;
+      }
+
       const args = data.args || {};
+
       currentArgs = args;
-      if (args.action === "send" && args.transaction && args.request_id) {
+
+      // MODE TRANSAKSI
+      if (
+        args.action === "send" &&
+        args.transaction &&
+        args.request_id
+      ) {
         button.textContent = "Lanjutkan transaksi di wallet";
+
         if (lastRequestId !== args.request_id) {
           lastRequestId = args.request_id;
           lastResult = null;
+
           button.disabled = false;
-          message.textContent = "Klik tombol ini, lalu setujui transaksi di wallet.";
+
+          message.textContent =
+            "Klik tombol ini, lalu setujui transaksi di wallet.";
+
         } else if (lastResult) {
           sendValue(lastResult);
         }
+
       } else {
+        // MODE KONEKSI
         button.textContent = "Sambungkan Wallet";
         button.disabled = false;
       }
