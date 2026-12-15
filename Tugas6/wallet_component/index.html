@@ -44,6 +44,10 @@
 
     const SEPOLIA_CHAIN_ID = 11155111;
 
+    // WalletConnect Explorer ID MetaMask
+    const METAMASK_WALLET_ID =
+      "c57ca95b47569778a828d19178114f4db188b89b763c899ba0be274e97267d96";
+
     let lastRequestId = null;
     let lastResult = null;
     let currentArgs = {};
@@ -76,7 +80,7 @@
       }, "*");
     }
 
-    // Mencari provider wallet yang tersedia
+    // Mendeteksi injected wallet
     function getInjectedProvider() {
       try {
         const ethereum = window.ethereum;
@@ -85,7 +89,6 @@
           return null;
         }
 
-        // Jika terdapat beberapa provider
         if (Array.isArray(ethereum.providers)) {
           const metamask = ethereum.providers.find(
             provider => provider.isMetaMask
@@ -150,6 +153,14 @@
 
         showQrModal: true,
 
+        // Prioritaskan MetaMask di daftar wallet
+        // Wallet lainnya tetap tersedia
+        qrModalOptions: {
+          explorerRecommendedWalletIds: [
+            METAMASK_WALLET_ID
+          ]
+        },
+
         metadata: {
           name: "ConcertChain",
           description: "Aplikasi tiket konser berbasis blockchain",
@@ -165,6 +176,8 @@
     async function ensureProvider() {
       const injected = getInjectedProvider();
 
+      // Jika browser memiliki injected wallet,
+      // gunakan wallet tersebut secara langsung.
       if (injected) {
         return {
           provider: injected,
@@ -172,6 +185,8 @@
         };
       }
 
+      // Jika tidak ada injected wallet,
+      // tampilkan modal WalletConnect.
       const provider = await getWalletConnectProvider();
 
       if (!provider.session) {
